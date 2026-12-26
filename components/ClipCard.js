@@ -46,6 +46,21 @@ export default function ClipCard({ clip, roomId, password }) {
     }
   }
 
+  // Browsers ignore <a download> on cross-origin URLs, so save from a same-origin blob URL.
+  async function download(e) {
+    e.preventDefault();
+    try {
+      const href = URL.createObjectURL(await fetchBlob(clip.url));
+      const a = document.createElement("a");
+      a.href = href;
+      a.download = clip.fileName;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(href), 60000);
+    } catch {
+      window.open(clip.url, "_blank");
+    }
+  }
+
   return (
     <article className="animate-pop-in rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-[0_1px_3px_rgba(0,0,0,0.02)] transition hover:border-zinc-300 sm:p-6">
       <div className="mb-3.5 flex items-center justify-between text-xs">
@@ -172,6 +187,7 @@ export default function ClipCard({ clip, roomId, password }) {
         {clip.kind === "file" && clip.url && (
           <a
             href={clip.url}
+            onClick={download}
             download={clip.fileName}
             target="_blank"
             rel="noopener noreferrer"
