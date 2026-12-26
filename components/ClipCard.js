@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { copyText } from "./copyText";
 
 function useCountdown(expiresAt) {
   const [left, setLeft] = useState(Math.max(0, expiresAt - Date.now()));
@@ -31,25 +32,14 @@ export default function ClipCard({ clip, roomId, password }) {
     setTimeout(() => setCopied(false), 1600);
   }
 
-  async function copyText() {
-    try {
-      await navigator.clipboard.writeText(clip.text);
-    } catch {
-      const ta = document.createElement("textarea");
-      ta.value = clip.text;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand("copy");
-      ta.remove();
-    }
-    flash();
+  async function handleCopyText() {
+    if (await copyText(clip.text)) flash();
   }
 
   async function copyImage() {
     try {
-      const blob = await (await fetch(clip.url)).blob();
-      const png = blob.type === "image/png" ? blob : await convertToPng(blob);
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+      // Pass a promise: Safari refuses the write if we await the download first.
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": fetchPng(clip.url) })]);
       flash();
     } catch {
       window.open(clip.url, "_blank");
@@ -128,7 +118,7 @@ export default function ClipCard({ clip, roomId, password }) {
         {clip.kind === "text" && (
           <button
             type="button"
-            onClick={copyText}
+            onClick={handleCopyText}
             className={`inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl text-sm font-semibold transition active:scale-95 ${copied
               ? "bg-emerald-600 text-white"
               : "bg-zinc-900 text-white shadow-sm hover:bg-zinc-800"
@@ -210,6 +200,17 @@ export default function ClipCard({ clip, roomId, password }) {
       </div>
     </article>
   );
+}
+
+async function fetchBlob(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("Download failed.");
+  return await res.blob();
+}
+
+async function fetchPng(url) {
+  const blob = await fetchBlob(url);
+  return blob.type === "image/png" ? blob : await convertToPng(blob);
 }
 
 async function convertToPng(blob) {

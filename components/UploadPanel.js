@@ -22,7 +22,7 @@ export default function UploadPanel({ roomId, password }) {
     setBusy(true);
     try {
       await addText({ roomId, password, text });
-      setText("");
+      setText((current) => (current === text ? "" : current)); // keep anything typed while sending
     } catch (e) {
       setError(e.data ?? "Could not send. Please try again.");
     } finally {
@@ -36,7 +36,7 @@ export default function UploadPanel({ roomId, password }) {
       const files = [];
       let pastedText = "";
       for (const item of items) {
-        const imgType = item.types.find((t) => t.startsWith("image/"));
+        const imgType = !isRichText(item.types) && item.types.find((t) => t.startsWith("image/"));
         if (imgType) {
           const blob = await item.getType(imgType);
           files.push(
@@ -47,10 +47,11 @@ export default function UploadPanel({ roomId, password }) {
         }
       }
       if (files.length) await uploadFiles(files);
-      else if (pastedText) setText(pastedText);
+      else if (pastedText) setText((current) => current + pastedText);
     } catch {
       try {
-        setText(await navigator.clipboard.readText());
+        const pastedText = await navigator.clipboard.readText();
+        setText((current) => current + pastedText);
       } catch {
         setError("Clipboard access denied. Press Ctrl+V or long-press and Paste instead.");
       }
@@ -61,7 +62,7 @@ export default function UploadPanel({ roomId, password }) {
   useEffect(() => {
     const onPaste = (e) => {
       const files = Array.from(e.clipboardData?.files || []);
-      if (!files.length) return; // plain text pastes into the textarea as usual
+      if (!files.length || isRichText(e.clipboardData.types)) return; // plain text pastes into the textarea as usual
       e.preventDefault();
       uploadFiles(files);
     };
@@ -223,4 +224,9 @@ export default function UploadPanel({ roomId, password }) {
       )}
     </section>
   );
+}
+
+/** Word and Excel put a picture of the selection next to the text; the text is what the user copied. */
+function isRichText(types) {
+  return types.includes("text/html") && types.includes("text/plain");
 }

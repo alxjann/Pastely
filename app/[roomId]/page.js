@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import ClipboardApp from "@/components/ClipboardApp";
+import { copyText } from "@/components/copyText";
 
 export default function RoomPage() {
   const params = useParams();
@@ -79,13 +80,9 @@ export default function RoomPage() {
   }
 
   async function handleCopyRoomLink() {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 1800);
-    } catch {
-      // fallback
-    }
+    if (!(await copyText(window.location.href))) return;
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 1800);
   }
 
   const isUnlocked = Boolean(verifiedPassword && authCheck?.valid === true);
