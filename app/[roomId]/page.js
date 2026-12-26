@@ -30,7 +30,6 @@ export default function RoomPage() {
       if (stored) {
         setVerifiedPassword(stored);
       }
-      localStorage.setItem("pastely_last_room", roomId);
     }
   }, [roomId]);
 
@@ -42,7 +41,9 @@ export default function RoomPage() {
 
   useEffect(() => {
     if (verifiedPassword && authCheck !== undefined) {
-      if (!authCheck.valid) {
+      if (authCheck.valid) {
+        localStorage.setItem("pastely_last_room", roomId);
+      } else {
         setVerifiedPassword("");
         if (typeof window !== "undefined") {
           localStorage.removeItem(`pastely_room_${roomId}`);
@@ -66,7 +67,6 @@ export default function RoomPage() {
         setVerifiedPassword(passwordInput.trim());
         if (typeof window !== "undefined") {
           localStorage.setItem(`pastely_room_${roomId}`, passwordInput.trim());
-          localStorage.setItem("pastely_last_room", roomId);
         }
       } else {
         setError("Incorrect password. Please try again.");

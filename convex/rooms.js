@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 
 /** Check if a room exists. Never leaks the password to the client. */
@@ -48,18 +48,18 @@ export const create = mutation({
   handler: async (ctx, { roomId, password }) => {
     const cleaned = roomId.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
     if (!cleaned || cleaned.length < 3) {
-      throw new Error("Room ID must be at least 3 characters (letters, numbers, hyphens).");
+      throw new ConvexError("Room ID must be at least 3 characters (letters, numbers, hyphens).");
     }
     const trimmedPwd = password.trim();
     if (!trimmedPwd) {
-      throw new Error("Room password cannot be empty.");
+      throw new ConvexError("Room password cannot be empty.");
     }
     const existing = await ctx.db
       .query("rooms")
       .withIndex("by_roomId", (q) => q.eq("roomId", cleaned))
       .unique();
     if (existing) {
-      throw new Error(`Room "${cleaned}" already exists. Please choose a different name.`);
+      throw new ConvexError(`Room "${cleaned}" already exists. Please choose a different name.`);
     }
     await ctx.db.insert("rooms", {
       roomId: cleaned,

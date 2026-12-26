@@ -106,7 +106,7 @@ export default function Home() {
       }
       router.push(`/${cleaned}`);
     } catch (err) {
-      setCreateError(err.message || "Failed to create room.");
+      setCreateError(err.data ?? "Failed to create room. Please try again.");
     } finally {
       setCreating(false);
     }
