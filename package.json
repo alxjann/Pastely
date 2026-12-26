@@ -6,7 +6,8 @@
     "dev": "next dev -H 0.0.0.0",
     "build": "next build",
     "start": "next start -H 0.0.0.0",
-    "convex": "convex dev"
+    "convex": "convex dev",
+    "test": "node --test convex/lib/mime.test.js"
   },
   "dependencies": {
     "convex": "^1.17.0",

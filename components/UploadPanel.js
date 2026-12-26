@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { ACCEPT_ATTR, MAX_FILE_BYTES, MAX_TEXT_CHARS, validateMime } from "@/convex/lib/mime";
+import { ACCEPT_ATTR, MAX_FILE_BYTES, MAX_TEXT_CHARS, resolveMime, validateMime } from "@/convex/lib/mime";
 
 export default function UploadPanel({ roomId, password }) {
   const addText = useMutation(api.clips.addText);
@@ -76,9 +76,10 @@ export default function UploadPanel({ roomId, password }) {
     setBusy(true);
     try {
       for (const file of Array.from(fileList)) {
+        const type = resolveMime(file.type, file.name);
         // Frontend validation (backend re-validates).
         const err =
-          validateMime(file.type, file.name) ??
+          validateMime(type, file.name) ??
           (file.size > MAX_FILE_BYTES ? "File is too large (max 20 MB)." : null);
         if (err) {
           setError(`${file.name}: ${err}`);
@@ -87,7 +88,7 @@ export default function UploadPanel({ roomId, password }) {
         const url = await generateUploadUrl({ roomId, password });
         const res = await fetch(url, {
           method: "POST",
-          headers: { "Content-Type": file.type },
+          headers: { "Content-Type": type },
           body: file,
         });
         if (!res.ok) throw new Error("Upload failed.");

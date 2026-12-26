@@ -21,6 +21,33 @@ const ALLOWED_EXACT = new Set([
   "application/vnd.oasis.opendocument.presentation",
 ]);
 
+const MIME_BY_EXTENSION = new Map([
+  ["txt", "text/plain"],
+  ["md", "text/markdown"],
+  ["csv", "text/csv"],
+  ["pdf", "application/pdf"],
+  ["json", "application/json"],
+  ["rtf", "application/rtf"],
+  ["zip", "application/zip"],
+  ["doc", "application/msword"],
+  ["xls", "application/vnd.ms-excel"],
+  ["ppt", "application/vnd.ms-powerpoint"],
+  ["docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+  ["xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+  ["pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+  ["odt", "application/vnd.oasis.opendocument.text"],
+  ["ods", "application/vnd.oasis.opendocument.spreadsheet"],
+  ["odp", "application/vnd.oasis.opendocument.presentation"],
+  ["heic", "image/heic"],
+  ["heif", "image/heif"],
+]);
+
+/** Browsers report no type for extensions the OS doesn't know (.md, .docx without Office, .heic on Windows). */
+export function resolveMime(mimeType, fileName) {
+  if (mimeType && mimeType !== "application/octet-stream") return mimeType;
+  return MIME_BY_EXTENSION.get(fileName.split(".").pop().toLowerCase()) ?? mimeType;
+}
+
 const BLOCKED_EXTENSIONS = [
   ".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".wmv", ".flv", ".mpg", ".mpeg", ".3gp",
 ];
