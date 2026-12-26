@@ -1,7 +1,16 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { mutation, query, internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { EXPIRY_MS, MAX_FILE_BYTES, MAX_TEXT_CHARS, validateMime } from "./lib/mime";
+
+/** The room when the password matches, otherwise null. */
+async function findRoom(ctx, roomId, password) {
+  const room = await ctx.db
+    .query("rooms")
+    .withIndex("by_roomId", (q) => q.eq("roomId", roomId.trim().toLowerCase()))
+    .unique();
+  return room?.password === password ? room : null;
+}
 
 /** Live list of clips in a specific room; requires matching room password. */
 export const list = query({
@@ -10,18 +19,14 @@ export const list = query({
     password: v.string(),
   },
   handler: async (ctx, { roomId, password }) => {
-    const cleaned = roomId.trim().toLowerCase();
-    const room = await ctx.db
-      .query("rooms")
-      .withIndex("by_roomId", (q) => q.eq("roomId", cleaned))
-      .unique();
-    if (!room || room.password !== password) {
+    const room = await findRoom(ctx, roomId, password);
+    if (!room) {
       return null;
     }
 
     const clips = await ctx.db
       .query("clips")
-      .withIndex("by_roomId", (q) => q.eq("roomId", cleaned))
+      .withIndex("by_roomId", (q) => q.eq("roomId", room.roomId))
       .order("desc")
       .take(50);
 
@@ -35,8 +40,17 @@ export const list = query({
 });
 
 export const generateUploadUrl = mutation({
-  args: {},
-  handler: async (ctx) => await ctx.storage.generateUploadUrl(),
+  args: {
+    roomId: v.string(),
+    password: v.string(),
+  },
+  handler: async (ctx, { roomId, password }) => {
+    const room = await findRoom(ctx, roomId, password);
+    if (!room) {
+      throw new ConvexError("Unauthorized: Invalid room or password.");
+    }
+    return await ctx.storage.generateUploadUrl();
+  },
 });
 
 export const addText = mutation({
@@ -46,21 +60,17 @@ export const addText = mutation({
     text: v.string(),
   },
   handler: async (ctx, { roomId, password, text }) => {
-    const cleaned = roomId.trim().toLowerCase();
-    const room = await ctx.db
-      .query("rooms")
-      .withIndex("by_roomId", (q) => q.eq("roomId", cleaned))
-      .unique();
-    if (!room || room.password !== password) {
-      throw new Error("Unauthorized: Invalid room or password.");
+    const room = await findRoom(ctx, roomId, password);
+    if (!room) {
+      throw new ConvexError("Unauthorized: Invalid room or password.");
     }
 
     const trimmed = text.trim();
-    if (!trimmed) throw new Error("Text is empty.");
-    if (trimmed.length > MAX_TEXT_CHARS) throw new Error("Text is too long.");
+    if (!trimmed) throw new ConvexError("Text is empty.");
+    if (trimmed.length > MAX_TEXT_CHARS) throw new ConvexError("Text is too long.");
 
     const id = await ctx.db.insert("clips", {
-      roomId: cleaned,
+      roomId: room.roomId,
       kind: "text",
       text: trimmed,
       expiresAt: Date.now() + EXPIRY_MS,
@@ -79,29 +89,25 @@ export const addFile = mutation({
     fileName: v.string(),
   },
   handler: async (ctx, { roomId, password, storageId, fileName }) => {
-    const cleaned = roomId.trim().toLowerCase();
-    const room = await ctx.db
-      .query("rooms")
-      .withIndex("by_roomId", (q) => q.eq("roomId", cleaned))
-      .unique();
-    if (!room || room.password !== password) {
-      await ctx.storage.delete(storageId);
-      throw new Error("Unauthorized: Invalid room or password.");
+    const room = await findRoom(ctx, roomId, password);
+    if (!room) {
+      throw new ConvexError("Unauthorized: Invalid room or password.");
     }
 
     const meta = await ctx.db.system.get(storageId);
-    if (!meta) throw new Error("Upload not found.");
+    if (!meta) throw new ConvexError("Upload not found.");
 
     const error =
       validateMime(meta.contentType, fileName) ??
       (meta.size > MAX_FILE_BYTES ? "File is too large (max 20 MB)." : null);
     if (error) {
+      // Returned, not thrown: a throw rolls back the delete and leaves the blob stored forever.
       await ctx.storage.delete(storageId);
-      throw new Error(error);
+      return { error };
     }
 
     const id = await ctx.db.insert("clips", {
-      roomId: cleaned,
+      roomId: room.roomId,
       kind: "file",
       storageId,
       fileName,
@@ -110,7 +116,7 @@ export const addFile = mutation({
       expiresAt: Date.now() + EXPIRY_MS,
     });
     await ctx.scheduler.runAfter(EXPIRY_MS, internal.clips.destroy, { id });
-    return id;
+    return { error: null };
   },
 });
 
@@ -133,17 +139,13 @@ export const remove = mutation({
     id: v.id("clips"),
   },
   handler: async (ctx, { roomId, password, id }) => {
-    const cleaned = roomId.trim().toLowerCase();
-    const room = await ctx.db
-      .query("rooms")
-      .withIndex("by_roomId", (q) => q.eq("roomId", cleaned))
-      .unique();
-    if (!room || room.password !== password) {
-      throw new Error("Unauthorized: Invalid room or password.");
+    const room = await findRoom(ctx, roomId, password);
+    if (!room) {
+      throw new ConvexError("Unauthorized: Invalid room or password.");
     }
 
     const clip = await ctx.db.get(id);
-    if (!clip || clip.roomId !== cleaned) return;
+    if (!clip || clip.roomId !== room.roomId) return;
     if (clip.storageId) await ctx.storage.delete(clip.storageId);
     await ctx.db.delete(id);
   },

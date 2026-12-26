@@ -24,7 +24,7 @@ export default function UploadPanel({ roomId, password }) {
       await addText({ roomId, password, text });
       setText("");
     } catch (e) {
-      setError(cleanError(e));
+      setError(e.data ?? "Could not send. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -84,7 +84,7 @@ export default function UploadPanel({ roomId, password }) {
           setError(`${file.name}: ${err}`);
           continue;
         }
-        const url = await generateUploadUrl();
+        const url = await generateUploadUrl({ roomId, password });
         const res = await fetch(url, {
           method: "POST",
           headers: { "Content-Type": file.type },
@@ -92,10 +92,11 @@ export default function UploadPanel({ roomId, password }) {
         });
         if (!res.ok) throw new Error("Upload failed.");
         const { storageId } = await res.json();
-        await addFile({ roomId, password, storageId, fileName: file.name });
+        const { error } = await addFile({ roomId, password, storageId, fileName: file.name });
+        if (error) setError(`${file.name}: ${error}`);
       }
     } catch (e) {
-      setError(cleanError(e));
+      setError(e.data ?? "Upload failed. Please try again.");
     } finally {
       setBusy(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -221,10 +222,4 @@ export default function UploadPanel({ roomId, password }) {
       )}
     </section>
   );
-}
-
-function cleanError(e) {
-  const m = e?.message || "Something went wrong.";
-  const match = m.match(/Uncaught Error: (.*?)(?:\n|$)/);
-  return match ? match[1] : m;
 }
